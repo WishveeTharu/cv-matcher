@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using CvMatcher.Api.Models;
@@ -28,14 +29,19 @@ public class GeminiService
 
     private readonly HttpClient _http;
     private readonly string _apiKey;
-    private readonly string _model;
+    private readonly string[] _models;
 
     public GeminiService(HttpClient http, IConfiguration config)
     {
         _http = http;
         _apiKey = config["Gemini:ApiKey"]
             ?? throw new InvalidOperationException("Gemini:ApiKey is not set.");
-        _model = config["Gemini:Model"] ?? "gemini-3.6-flash";
+
+        var primary = config["Gemini:Model"] ?? "gemini-3.6-flash";
+        var fallback = config["Gemini:FallbackModel"];
+        _models = string.IsNullOrWhiteSpace(fallback)
+            ? new[] { primary }
+            : new[] { primary, fallback };
     }
 
     public async Task<MatchResult> MatchAsync(InputDoc cv, InputDoc job, CancellationToken ct)
@@ -45,25 +51,89 @@ public class GeminiService
         parts.Add(new { text = "JOB ADVERT:" });
         AddDoc(parts, job);
 
-        var body = new
+        var payload = JsonSerializer.Serialize(new
         {
             contents = new[] { new { parts } },
             generationConfig = new { responseMimeType = "application/json", temperature = 0.2 }
-        };
+        });
 
+        HttpRequestException? lastError = null;
+
+        // foreach (var model in _models)
+        // {
+        //     for (var attempt = 1; attempt <= 3; attempt++)
+        //     {
+        //         using var request = new HttpRequestMessage(HttpMethod.Post,
+        //             $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent")
+        //         {
+        //             Content = new StringContent(payload, Encoding.UTF8, "application/json")
+        //         };
+        //         request.Headers.Add("x-goog-api-key", _apiKey);
+
+        //         using var response = await _http.SendAsync(request, ct);
+        //         var json = await response.Content.ReadAsStringAsync(ct);
+
+        //         if (response.IsSuccessStatusCode)
+        //             return ParseResult(json);
+
+        //         lastError = new HttpRequestException(
+        //             $"Gemini ({model}) returned {(int)response.StatusCode}: {json}", null, response.StatusCode);
+
+        //         var retryable = response.StatusCode is HttpStatusCode.ServiceUnavailable
+        //             or HttpStatusCode.TooManyRequests;
+        //         if (!retryable) throw lastError;
+
+        //         if (attempt < 3)
+        //             await Task.Delay(TimeSpan.FromSeconds(2 * attempt), ct);
+        //     }
+        // }
+
+        // throw lastError!;
+
+
+
+
+    foreach (var model in _models){
+      for (var attempt = 1; attempt <= 2; attempt++)
+      {
         using var request = new HttpRequestMessage(HttpMethod.Post,
-            $"https://generativelanguage.googleapis.com/v1beta/models/{_model}:generateContent")
+            $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent")
         {
-            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+            Content = new StringContent(payload, Encoding.UTF8, "application/json")
         };
         request.Headers.Add("x-goog-api-key", _apiKey);
 
-        using var response = await _http.SendAsync(request, ct);
-        var json = await response.Content.ReadAsStringAsync(ct);
+        HttpStatusCode status;
+        string json;
+        try
+        {
+            using var response = await _http.SendAsync(request, ct);
+            status = response.StatusCode;
+            json = await response.Content.ReadAsStringAsync(ct);
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            lastError = new HttpRequestException($"Gemini ({model}) timed out", null, HttpStatusCode.RequestTimeout);
+            break; // go to the next model
+        }
 
-        if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException($"Gemini returned {(int)response.StatusCode}: {json}", null, response.StatusCode);
+        if ((int)status is >= 200 and < 300)
+            return ParseResult(json);
 
+        lastError = new HttpRequestException($"Gemini ({model}) returned {(int)status}: {json}", null, status);
+
+        var retryable = status is HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests;
+        if (!retryable) throw lastError;
+
+        if (attempt < 2) await Task.Delay(TimeSpan.FromSeconds(2), ct);
+     }
+    }
+
+      throw lastError!;
+    }
+
+    private static MatchResult ParseResult(string json)
+    {
         using var doc = JsonDocument.Parse(json);
         var sb = new StringBuilder();
         foreach (var part in doc.RootElement.GetProperty("candidates")[0]

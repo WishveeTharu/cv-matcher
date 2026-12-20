@@ -3,6 +3,7 @@
 import { useState } from "react";
 import FileDropZone from "../components/FileDropZone";
 import ScoreRing from "../components/ScoreRing";
+import VerdictBanner from "../components/Verdict";
 
 type MatchResult = {
   score: number;
@@ -169,6 +170,8 @@ export default function Home() {
               <p className="mt-2 text-slate-300">{result.summary}</p>
             </div>
           </div>
+
+          <VerdictBanner score={result.score} />
 
           <div className="grid gap-6 md:grid-cols-2">
             <div className={card}>

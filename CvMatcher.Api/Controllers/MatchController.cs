@@ -37,11 +37,17 @@ public class MatchController : ControllerBase
         {
             return Ok(await _gemini.MatchAsync(cv, job, ct));
         }
-        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+        // catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+        // {
+        //     _logger.LogWarning(ex, "Gemini rate limit reached");
+        //     return StatusCode(429, new { error = "The AI is busy right now. Please try again in a minute." });
+        // }
+        catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.TooManyRequests
+                                         or System.Net.HttpStatusCode.ServiceUnavailable)
         {
-            _logger.LogWarning(ex, "Gemini rate limit reached");
+            _logger.LogWarning(ex, "Gemini is busy or rate limited");
             return StatusCode(429, new { error = "The AI is busy right now. Please try again in a minute." });
-        }
+       }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Gemini call failed");
