@@ -1,6 +1,7 @@
 using CvMatcher.Api.Models;
 using CvMatcher.Api.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace CvMatcher.Api.Controllers;
 
@@ -23,6 +24,7 @@ public class MatchController : ControllerBase
         _logger = logger;
     }
 
+    [EnableRateLimiting("match")]
     [HttpPost]
     [RequestSizeLimit(12 * 1024 * 1024)]
     public async Task<IActionResult> Post([FromForm] MatchForm form, CancellationToken ct)
