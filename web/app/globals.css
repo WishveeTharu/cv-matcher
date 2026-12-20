@@ -1,7 +1,13 @@
 @import "tailwindcss";
 
 body {
-  background: #0a0a0a;
-  color: #ededed;
+  min-height: 100vh;
+  color: #e2e8f0;
   font-family: Arial, Helvetica, sans-serif;
+  background:
+    radial-gradient(ellipse at top left, rgba(99, 102, 241, 0.35), transparent 50%),
+    radial-gradient(ellipse at top right, rgba(217, 70, 239, 0.25), transparent 45%),
+    radial-gradient(ellipse at bottom, rgba(34, 211, 238, 0.15), transparent 50%),
+    #0b1020;
+  background-attachment: fixed;
 }

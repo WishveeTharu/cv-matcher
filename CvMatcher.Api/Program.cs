@@ -1,7 +1,10 @@
+using CvMatcher.Api.Services;
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
+builder.Services.AddHttpClient<GeminiService>(c => c.Timeout = TimeSpan.FromSeconds(90));
 
 builder.Services.AddCors(options =>
 {

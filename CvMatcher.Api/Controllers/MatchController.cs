@@ -1,5 +1,5 @@
-using System.Text.RegularExpressions;
 using CvMatcher.Api.Models;
+using CvMatcher.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CvMatcher.Api.Controllers;
@@ -8,37 +8,67 @@ namespace CvMatcher.Api.Controllers;
 [Route("api/[controller]")]
 public class MatchController : ControllerBase
 {
-    private static readonly string[] KnownSkills =
+    private const long MaxFileBytes = 5 * 1024 * 1024;
+    private static readonly HashSet<string> AllowedTypes = new()
     {
-        "c#", ".net", "asp.net core", "entity framework", "ef core", "sql server",
-        "react", "next.js", "typescript", "javascript", "html", "css",
-        "tailwind", "rest api", "git", "docker", "azure", "aws", "python",
-        "node.js", "postgresql", "mongodb", "unit testing", "agile", "scrum"
+        "application/pdf", "image/png", "image/jpeg", "image/webp"
     };
 
-    [HttpPost]
-    public ActionResult<MatchResult> Post(MatchRequest request)
+    private readonly GeminiService _gemini;
+    private readonly ILogger<MatchController> _logger;
+
+    public MatchController(GeminiService gemini, ILogger<MatchController> logger)
     {
-        var required = KnownSkills.Where(s => ContainsSkill(request.JobText, s)).ToList();
-        var matched = required.Where(s => ContainsSkill(request.CvText, s)).ToList();
-        var missing = required.Except(matched).ToList();
-
-        var result = new MatchResult
-        {
-            Score = required.Count == 0 ? 0 : matched.Count * 100 / required.Count,
-            MatchedSkills = matched,
-            MissingSkills = missing
-        };
-
-        if (required.Count == 0)
-            result.Suggestions.Add("No known skills were found in the job advert. Try pasting the full job description.");
-
-        foreach (var skill in missing)
-            result.Suggestions.Add($"The job asks for {skill}. If you have used it, add it to your CV with a real example.");
-
-        return Ok(result);
+        _gemini = gemini;
+        _logger = logger;
     }
 
-    private static bool ContainsSkill(string text, string skill) =>
-        Regex.IsMatch(text, $@"(?<![a-z0-9]){Regex.Escape(skill)}(?![a-z0-9])", RegexOptions.IgnoreCase);
+    [HttpPost]
+    [RequestSizeLimit(12 * 1024 * 1024)]
+    public async Task<IActionResult> Post([FromForm] MatchForm form, CancellationToken ct)
+    {
+        var (cv, cvError) = await ReadDoc(form.CvFile, form.CvText, "CV", ct);
+        if (cv is null) return BadRequest(new { error = cvError });
+
+        var (job, jobError) = await ReadDoc(form.JobFile, form.JobText, "job advert", ct);
+        if (job is null) return BadRequest(new { error = jobError });
+
+        try
+        {
+            return Ok(await _gemini.MatchAsync(cv, job, ct));
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+        {
+            _logger.LogWarning(ex, "Gemini rate limit reached");
+            return StatusCode(429, new { error = "The AI is busy right now. Please try again in a minute." });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Gemini call failed");
+            return StatusCode(502, new { error = "The AI could not analyse these files. Please try again." });
+        }
+    }
+
+    private static async Task<(InputDoc? Doc, string? Error)> ReadDoc(
+        IFormFile? file, string? text, string label, CancellationToken ct)
+    {
+        if (file is { Length: > 0 })
+        {
+            if (file.Length > MaxFileBytes) return (null, $"The {label} file is larger than 5 MB.");
+            if (!AllowedTypes.Contains(file.ContentType))
+                return (null, $"The {label} file must be a PDF, PNG, JPG or WebP.");
+
+            using var ms = new MemoryStream();
+            await file.CopyToAsync(ms, ct);
+            return (new InputDoc(null, ms.ToArray(), file.ContentType), null);
+        }
+
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            if (text.Length > 20000) return (null, $"The {label} text is too long.");
+            return (new InputDoc(text, null, null), null);
+        }
+
+        return (null, $"Please add your {label} as a file or as text.");
+    }
 }
