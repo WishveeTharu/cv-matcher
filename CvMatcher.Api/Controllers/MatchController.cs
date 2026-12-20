@@ -11,7 +11,7 @@ public class MatchController : ControllerBase
     private static readonly string[] KnownSkills =
     {
         "c#", ".net", "asp.net core", "entity framework", "ef core", "sql server",
-        "sql", "react", "next.js", "typescript", "javascript", "html", "css",
+        "react", "next.js", "typescript", "javascript", "html", "css",
         "tailwind", "rest api", "git", "docker", "azure", "aws", "python",
         "node.js", "postgresql", "mongodb", "unit testing", "agile", "scrum"
     };
