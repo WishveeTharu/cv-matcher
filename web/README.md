@@ -1,36 +1,126 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AI CV Matcher
 
-## Getting Started
+Upload your CV and a job advert, and get a match score, the skills you have and the skills you are missing, plus practical tips to improve your CV for that job.
 
-First, run the development server:
+**Live demo:** https://cv-matcher-sandy.vercel.app
+
+> The API runs on a free hosting plan and sleeps when idle. The first request after a quiet period can take up to a minute while it wakes up.
+
+![AI CV Matcher screenshot](docs/screenshot.png)
+
+## Features
+
+- **CV input:** upload a PDF or an image (PNG, JPG, WebP), or paste the text.
+- **Job advert input:** upload a screenshot or PDF, or paste the text.
+- **English and Sinhala job adverts:** a toggle tells the AI which language the advert is written in. Results are always written in English.
+- **Match score** from 0 to 100 with a short summary.
+- **Matched and missing skills**, shown as colour-coded tags.
+- **Actionable suggestions** for improving the CV for that specific job.
+- **Verdict message** based on the score, from "better not to apply yet" to "apply, and congratulations on the opportunity".
+- **Friendly errors** for wrong file types, files over 5 MB, busy AI service and rate limits.
+
+## Tech stack
+
+| Part | Technology |
+|---|---|
+| Front end | Next.js, React, TypeScript, Tailwind CSS |
+| Back end | ASP.NET Core Web API (.NET 10), C# |
+| AI | Google Gemini API (multimodal: text, images and PDF) |
+| Hosting | Vercel (web), Render with Docker (API) |
+
+## How it works
+
+```
+Browser (Next.js)  --multipart form-->  ASP.NET Core API  --->  Gemini API
+   upload CV + job advert               validates files          reads documents,
+   shows score and tips                 builds the AI request    returns JSON result
+```
+
+1. The browser sends the CV and job advert (files or text) to the API as a multipart form.
+2. The API checks file type and size, then sends the documents to Gemini with a structured prompt.
+3. Gemini returns a JSON result with the score, summary, skills and suggestions.
+4. The API returns it, and the page shows the score, verdict and tips.
+
+## Design decisions
+
+- **Secrets stay on the server.** The Gemini API key is only ever used by the API and is never sent to the browser.
+- **Resilient AI calls.** The API retries when the AI service is busy and falls back to a second model if the first one times out or fails.
+- **Cost protection.** A rate limiter caps the number of match requests per hour, so the free AI quota cannot be used up.
+- **Prompt-injection awareness.** The prompt tells the model to treat CV and job advert content as data, not as instructions, and to use only facts present in the CV.
+- **Configurable allowed origins.** CORS is set through an environment variable, so the same code runs locally and in production.
+
+## Run it locally
+
+**Requirements:** .NET 10 SDK, Node.js (LTS), Git and a Gemini API key from Google AI Studio.
+
+```bash
+git clone https://github.com/WishveeTharu/cv-matcher.git
+cd cv-matcher
+```
+
+**1. Start the API**
+
+```bash
+cd CvMatcher.Api
+dotnet user-secrets init
+dotnet user-secrets set "Gemini:ApiKey" "YOUR_API_KEY"
+dotnet run
+```
+
+The API listens on the address shown in the terminal, usually `http://localhost:5260`.
+
+**2. Start the web app** in a second terminal
+
+```bash
+cd web
+npm install
+```
+
+Create `web/.env.local` with:
+
+```
+NEXT_PUBLIC_API_URL=http://localhost:5260
+```
+
+Then run:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Configuration
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Setting | Where | Purpose |
+|---|---|---|
+| `Gemini__ApiKey` | API environment variable (or user-secrets locally) | Gemini API key |
+| `Gemini:Model` / `Gemini:FallbackModel` | `appsettings.json` | Main and backup AI models |
+| `AllowedOrigins` | API environment variable | Comma-separated website addresses allowed to call the API |
+| `NEXT_PUBLIC_API_URL` | Web environment variable | Address of the API |
 
-## Learn More
+## Deployment
 
-To learn more about Next.js, take a look at the following resources:
+- **API:** built from `CvMatcher.Api/Dockerfile` and hosted on Render. It deploys automatically on every push to `main`.
+- **Web:** hosted on Vercel with `web` as the root directory. It deploys automatically on every push to `main`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Privacy and limits
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- Uploaded files are sent to Google Gemini for analysis. They are not stored by this app.
+- Do not upload anything you are not comfortable sharing.
+- The score is an AI estimate to guide you, not a guarantee of any result.
+- Files are limited to 5 MB, and the free hosting plan and AI quota can be slow or busy at times.
 
-## Deploy on Vercel
+## Ideas for future improvements
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- Save match history per user with SQL Server and Entity Framework Core
+- User accounts and saved CVs
+- Rewrite suggestions for individual CV sections
+- Download the result as a PDF report
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Author
+
+**Tharu Matharage**, full-stack software engineer.
+
+- GitHub: [@WishveeTharu](https://github.com/WishveeTharu)
+- LinkedIn: add your LinkedIn profile link here
