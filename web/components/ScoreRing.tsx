@@ -5,8 +5,6 @@ export default function ScoreRing({ score }: { score: number }) {
   const circumference = 2 * Math.PI * radius;
   const safe = Math.min(Math.max(score, 0), 100);
   const offset = circumference - (safe / 100) * circumference;
-  // const color = safe >= 70 ? "#34d399" : safe >= 40 ? "#fbbf24" : "#fb7185";
-  // const label = safe >= 70 ? "Strong match" : safe >= 40 ? "Partial match" : "Weak match";
   const { color, label } = getVerdict(safe);
 
   return (

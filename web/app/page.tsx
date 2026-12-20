@@ -25,13 +25,38 @@ function ModeTabs({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => void 
           key={m}
           type="button"
           onClick={() => onChange(m)}
-          className={`rounded-full px-4 py-1.5 font-medium transition ${
-            mode === m
-              ? "bg-gradient-to-r from-indigo-500 to-fuchsia-500 text-white shadow"
-              : "text-slate-300 hover:text-white"
-          }`}
+          className={`rounded-full px-4 py-1.5 font-medium transition ${mode === m
+            ? "bg-gradient-to-r from-indigo-500 to-fuchsia-500 text-white shadow"
+            : "text-slate-300 hover:text-white"
+            }`}
         >
           {m === "file" ? "Upload file" : "Paste text"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+type Lang = "en" | "si";
+
+function LangToggle({ lang, onChange }: { lang: Lang; onChange: (l: Lang) => void }) {
+  const options: [Lang, string][] = [
+    ["en", "English"],
+    ["si", "සිංහල"],
+  ];
+  return (
+    <div className="mb-4 inline-flex rounded-full bg-white/5 p-1 text-sm">
+      {options.map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          onClick={() => onChange(value)}
+          className={`rounded-full px-4 py-1.5 font-medium transition ${lang === value
+            ? "bg-gradient-to-r from-cyan-500 to-indigo-500 text-white shadow"
+            : "text-slate-300 hover:text-white"
+            }`}
+        >
+          {label}
         </button>
       ))}
     </div>
@@ -47,6 +72,7 @@ export default function Home() {
   const [jobMode, setJobMode] = useState<Mode>("file");
   const [jobFile, setJobFile] = useState<File | null>(null);
   const [jobText, setJobText] = useState("");
+  const [jobLang, setJobLang] = useState<Lang>("en");
 
   const [result, setResult] = useState<MatchResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -68,6 +94,7 @@ export default function Home() {
     if (cvMode === "text") form.append("CvText", cvText);
     if (jobMode === "file" && jobFile) form.append("JobFile", jobFile);
     if (jobMode === "text") form.append("JobText", jobText);
+    form.append("JobLanguage", jobLang);
 
     setLoading(true);
     try {
@@ -82,8 +109,8 @@ export default function Home() {
         e instanceof TypeError
           ? "Could not reach the server. Check that the API is running."
           : e instanceof Error
-          ? e.message
-          : "Something went wrong. Please try again."
+            ? e.message
+            : "Something went wrong. Please try again."
       );
     } finally {
       setLoading(false);
@@ -124,7 +151,15 @@ export default function Home() {
 
         <section className={card}>
           <h2 className="mb-4 text-xl font-bold text-white">2. Job Advert</h2>
-          <ModeTabs mode={jobMode} onChange={setJobMode} />
+          <div className="flex flex-wrap items-start gap-x-4">
+            <ModeTabs mode={jobMode} onChange={setJobMode} />
+            <LangToggle lang={jobLang} onChange={setJobLang} />
+          </div>
+          {jobLang === "si" && (
+            <p className="mb-3 text-xs text-slate-400">
+              Sinhala adverts are supported. For best results use clear Unicode text or a sharp screenshot.
+            </p>
+          )}
           {jobMode === "file" ? (
             <FileDropZone file={jobFile} onChange={setJobFile} onError={setError} />
           ) : (
@@ -132,7 +167,11 @@ export default function Home() {
               value={jobText}
               onChange={(e) => setJobText(e.target.value)}
               rows={9}
-              placeholder="Paste the job description here..."
+              placeholder={
+                jobLang === "si"
+                  ? "රැකියා දැන්වීම මෙහි අලවන්න..."
+                  : "Paste the job description here..."
+              }
               className="w-full rounded-xl border border-white/10 bg-black/20 p-3 text-slate-100 placeholder-slate-500 outline-none focus:border-fuchsia-400"
             />
           )}
